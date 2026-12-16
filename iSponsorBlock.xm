@@ -79,16 +79,59 @@ void maybeCreateMarkerViewsISB(YTPlayerViewController *self) {
     }
 }
 
+// 21.49.5 keeps durationLabel on the container unless iosEnableWatchTimestampView is on.
+// 21.50.4 removed that getter. The duration string is WatchTimestampView.durationLabel.
+static UILabel *playerBarDurationLabel(YTInlinePlayerBarContainerView *bar) {
+    Class containerClass = %c(YTInlinePlayerBarContainerView);
+    if ([containerClass instancesRespondToSelector:@selector(durationLabel)]) {
+        UILabel *label = bar.durationLabel;
+        if (label) return label;
+    }
+    if (![containerClass instancesRespondToSelector:@selector(timestampGestureView)]) return nil;
+    UIView *timestampView = bar.timestampGestureView;
+    if ([timestampView isKindOfClass:%c(WatchTimestampView)])
+        return ((WatchTimestampView *)timestampView).durationLabel;
+    return nil;
+}
+
+// Match the suffix we add. containsString: would treat "8:00" as already present in "18:00".
+static NSString *modifiedTimeSuffix(void) {
+    if (!kShowModifiedTime || !modifiedTimeString.length) return nil;
+    return [NSString stringWithFormat:@" (%@)", modifiedTimeString];
+}
+
+static UILabel *visibleDurationLabel(UILabel *durationLabel) {
+    if (!durationLabel || !durationLabel.hidden) return durationLabel;
+    UIView *timestamp = durationLabel.superview;
+    if (![timestamp isKindOfClass:%c(WatchTimestampView)]) return nil;
+    UILabel *custom = MSHookIvar<UILabel *>(timestamp, "customTextLabel");
+    return (!custom || custom.hidden) ? nil : custom;
+}
+
+static void appendModifiedTime(UILabel *label) {
+    NSString *suffix = modifiedTimeSuffix();
+    if (!suffix || !label) return;
+    NSString *text = label.text ?: @"";
+    if ([text hasSuffix:suffix]) return;
+    NSRange open = [text rangeOfString:@" (" options:NSBackwardsSearch];
+    if (open.location != NSNotFound && [text hasSuffix:@")"])
+        text = [text substringToIndex:open.location];
+    label.text = [text stringByAppendingString:suffix];
+    UIFont *font = label.font ?: [UIFont systemFontOfSize:12];
+    CGSize size = [label.text sizeWithAttributes:@{NSFontAttributeName: font}];
+    CGRect frame = label.frame;
+    frame.size.width = ceil(size.width);
+    frame.size.height = MAX(frame.size.height, ceil(size.height));
+    label.frame = frame;
+}
+
 void currentVideoTimeDidChange(YTPlayerViewController *self, YTSingleVideoTime *arg2) {
     YTPlayerView *playerView = (YTPlayerView *)self.view;
     YTMainAppVideoPlayerOverlayView *overlayView = (YTMainAppVideoPlayerOverlayView *)playerView.overlayView;
     if (!self.channelID) self.channelID = @"";
     if (self.skipSegments.count > 0 && [overlayView isKindOfClass:%c(YTMainAppVideoPlayerOverlayView)] && ![kWhitelistedChannels containsObject:self.channelID]) {
-        if (kShowModifiedTime) {
-            UILabel *durationLabel = overlayView.playerBar.durationLabel;
-            if (![durationLabel.text containsString:modifiedTimeString]) durationLabel.text = [NSString stringWithFormat:@"%@ (%@)", durationLabel.text, modifiedTimeString];
-            [durationLabel sizeToFit];
-        }
+        if (kShowModifiedTime)
+            appendModifiedTime(visibleDurationLabel(playerBarDurationLabel(overlayView.playerBar)));
         
         SponsorSegment *sponsorSegment = [[SponsorSegment alloc] initWithStartTime:-1 endTime:-1 category:nil UUID:nil];
         if (self.currentSponsorSegment <= self.skipSegments.count-1) {
@@ -824,11 +867,7 @@ static void updateSkipSegments(YTInlinePlayerBarContainerView *self) {
 
 - (void)setPeekableViewVisible:(BOOL)arg1 {
     %orig;
-    if (kShowModifiedTime && modifiedTimeString && ![self.durationLabel.text containsString:modifiedTimeString]) {
-        NSString *text = [NSString stringWithFormat:@"%@ (%@)", self.durationLabel.text, modifiedTimeString];
-        self.durationLabel.text = text;
-        [self.durationLabel sizeToFit];
-    }
+    appendModifiedTime(visibleDurationLabel(playerBarDurationLabel(self)));
 }
 
 - (void)layoutSubviews {
@@ -840,6 +879,13 @@ static void updateSkipSegments(YTInlinePlayerBarContainerView *self) {
 %new(@@:)
 - (id)playerBar {
     return [self respondsToSelector:@selector(modularPlayerBar)] && self.modularPlayerBar ? [self modularPlayerBar] : [self segmentablePlayerBar];
+}
+%end
+
+%hook WatchTimestampView
+- (void)setDuration:(double)duration isOffsetFromLive:(BOOL)isOffsetFromLive {
+    %orig;
+    appendModifiedTime(visibleDurationLabel(self.durationLabel));
 }
 %end
 

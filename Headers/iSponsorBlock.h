@@ -9,6 +9,7 @@
 #import "YouTubeHeader/YTIChapterRenderer.h"
 #import "YouTubeHeader/YTIModularPlayerBarModel.h"
 #import "YouTubeHeader/YTInlinePlayerBarContainerView.h"
+#import "YouTubeHeader/WatchTimestampView.h"
 #import "YouTubeHeader/YTInlinePlayerBarView.h"
 #import "YouTubeHeader/YTMainAppControlsOverlayView.h"
 #import "YouTubeHeader/YTMainAppVideoPlayerOverlayViewController.h"
@@ -45,6 +46,10 @@ extern BOOL kSkipAudioNotification;
 extern BOOL kEnableSkipCountTracking;
 extern CGFloat kSkipNoticeDuration;
 extern NSMutableArray <NSString *> *kWhitelistedChannels;
+
+@interface WatchTimestampView (iSB)
+- (void)setDuration:(double)duration isOffsetFromLive:(BOOL)isOffsetFromLive;
+@end
 
 @interface YTInlinePlayerBarContainerView (iSB)
 @property (nonatomic, strong, readwrite) id modularPlayerBar;
@@ -93,10 +98,6 @@ extern NSMutableArray <NSString *> *kWhitelistedChannels;
 @interface YTHeaderViewController (iSB)
 @property (strong, nonatomic) YTQTMButton *sponsorBlockButton;
 @end
-
-// @interface YTRightNavigationButtons (iSB)
-// @property (strong, nonatomic) YTQTMButton *sponsorBlockButton;
-// @end
 
 @interface YTInlinePlayerBarView (iSB)
 @property (strong, nonatomic) NSMutableArray *sponsorMarkerViews;
